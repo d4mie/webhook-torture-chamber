@@ -19,7 +19,8 @@ export default async function ReportPage({
 
   return (
     <main>
-      <section className="hero">
+      <section className="hero rise">
+        <p className="kicker">Report</p>
         <h1>Run {report.id}</h1>
         <p className="lede">
           Shareable result from {report.createdAt}. The JSON for this page is{" "}

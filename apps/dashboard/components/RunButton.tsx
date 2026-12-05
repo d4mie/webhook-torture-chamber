@@ -29,7 +29,7 @@ export function RunButton({ disabled }: { disabled: boolean }) {
 
   return (
     <div>
-      <button className="run" type="button" onClick={onClick} disabled={disabled || pending}>
+      <button className="run press" type="button" onClick={onClick} disabled={disabled || pending}>
         {pending ? "Running the chamber…" : "Run both handlers"}
       </button>
       {error ? <p className="run-error">{error}</p> : null}

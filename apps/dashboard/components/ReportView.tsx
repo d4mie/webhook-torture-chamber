@@ -25,6 +25,7 @@ function Ledger({ exhibit }: { exhibit: Exhibit | undefined }) {
         <div>
           <p>Ledger signed sum</p>
           <strong className={balanced ? "good" : "bad"}>{formatNaira(exhibit.ledgerSumMinor)}</strong>
+          {balanced ? <span className="stamp">BALANCED</span> : <span className="stamp bad">UNBALANCED</span>}
         </div>
       </div>
       <table className="ledger">
@@ -94,7 +95,7 @@ export function ReportView({
       </div>
 
       <section className="board" aria-label="Handler scores">
-        <article className={`card ${naiveCounts.failed > 0 ? "fail" : "pass"}`}>
+        <article className={`card glass sheen ${naiveCounts.failed > 0 ? "fail" : "pass"}`}>
           <header>
             <h2>Naive handler</h2>
             <span className="score">
@@ -103,7 +104,7 @@ export function ReportView({
           </header>
           <Ledger exhibit={report.exhibit.naive} />
         </article>
-        <article className={`card ${referenceCounts.failed > 0 ? "fail" : "pass"}`}>
+        <article className={`card glass sheen ${referenceCounts.failed > 0 ? "fail" : "pass"}`}>
           <header>
             <h2>Reference handler</h2>
             <span className="score">
@@ -120,6 +121,7 @@ export function ReportView({
         <p>A duplicate ₦5,000 Paystack charge is the ledger exhibit above, separate from the scenario rows.</p>
       </div>
 
+      <div className="panel glass">
       <table className="grid">
         <thead>
           <tr>
@@ -138,10 +140,12 @@ export function ReportView({
                   {row.title}
                   <small>{row.summary}</small>
                 </td>
-                <td>
+                <td className="verdict">
+                  <span className="who">Naive</span>
                   <Pill scenario={naiveRow} />
                 </td>
-                <td>
+                <td className="verdict">
+                  <span className="who">Reference</span>
                   <Pill scenario={referenceRow} />
                 </td>
               </tr>
@@ -149,6 +153,7 @@ export function ReportView({
           })}
         </tbody>
       </table>
+      </div>
     </>
   );
 }

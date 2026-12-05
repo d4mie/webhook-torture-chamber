@@ -10,7 +10,11 @@ No Paystack or Stripe account is required. Signatures are generated in-process. 
 
 <!-- Demo GIF: record the dashboard and save it as docs/demo.gif. The file is not in the repo yet. -->
 
+The dashboard is dark first, with a light mode on the header toggle.
+
 ![Naive handler in red, reference handler in green](docs/dashboard.png)
+
+![The same screen in light mode](docs/dashboard-light.png)
 
 The shareable report for that run:
 

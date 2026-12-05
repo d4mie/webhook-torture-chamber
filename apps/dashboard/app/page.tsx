@@ -17,7 +17,8 @@ export default async function HomePage({
 
   return (
     <main>
-      <section className="hero">
+      <section className="hero rise">
+        <p className="kicker">Chamber</p>
         <h1>Chaos-test the webhook before it double-credits a customer.</h1>
         <p className="lede">
           Point the chamber at a handler. It signs Paystack, Stripe, and Flutterwave events locally, fires duplicates,
@@ -37,7 +38,7 @@ export default async function HomePage({
       {report ? (
         <ReportView report={report} provider={params.provider} hrefFor={(provider: ProviderName) => `/?provider=${provider}`} />
       ) : (
-        <div className="empty">No report yet. The first torture run writes one under <code>reports/</code>.</div>
+        <div className="empty glass">No report yet. The first torture run writes one under <code>reports/</code>.</div>
       )}
     </main>
   );
