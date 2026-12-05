@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { IconAlert, IconPlay, IconSpinner } from "./Icons";
+
 export function RunButton({ disabled }: { disabled: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -28,11 +30,30 @@ export function RunButton({ disabled }: { disabled: boolean }) {
   }
 
   return (
-    <div>
-      <button className="run press" type="button" onClick={onClick} disabled={disabled || pending}>
-        {pending ? "Running the chamber…" : "Run both handlers"}
+    <div className="run">
+      <button
+        className="btn btn-primary press"
+        type="button"
+        onClick={onClick}
+        disabled={disabled || pending}
+        aria-busy={pending || undefined}
+        title={disabled ? "Start both handlers first" : undefined}
+      >
+        {pending ? <IconSpinner size={15} /> : <IconPlay size={13} />}
+        <span>Run both handlers</span>
       </button>
-      {error ? <p className="run-error">{error}</p> : null}
+      <p className="run-status" aria-live="polite">
+        {pending ? "Running the chamber… about ten seconds." : ""}
+      </p>
+      {error ? (
+        <div className="banner banner-neg" role="alert">
+          <IconAlert size={16} />
+          <div>
+            <strong>The run did not finish</strong>
+            <p>{error}</p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
