@@ -1,0 +1,22 @@
+# Postgres for the reference handler. The torture command starts the Node
+# handlers itself so a laptop without a container runtime for Node still works.
+# Point DATABASE_URL at Supabase and run the same migration to use that instead.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wtc
+      POSTGRES_PASSWORD: wtc
+      POSTGRES_DB: wtc
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wtc -d wtc"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - wtc_pg:/var/lib/postgresql/data
+
+volumes:
+  wtc_pg:

@@ -1,0 +1,12 @@
+{
+  "name": "@wtc/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "wtc": "./bin/wtc.js"
+  },
+  "dependencies": {
+    "@wtc/core": "0.1.0"
+  }
+}

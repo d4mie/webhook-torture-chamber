@@ -1,0 +1,9 @@
+{
+  "name": "@wtc/naive-handler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wtc/core": "0.1.0"
+  }
+}

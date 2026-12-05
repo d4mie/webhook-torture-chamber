@@ -1,0 +1,30 @@
+{
+  "name": "webhook-torture-chamber",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chaos-test payment webhook handlers: duplicates, replays, out-of-order delivery, bad signatures.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @wtc/dashboard",
+    "build": "npm run build --workspace @wtc/dashboard",
+    "torture": "tsx scripts/torture.ts",
+    "migrate": "tsx scripts/migrate.ts",
+    "handlers": "tsx scripts/handlers.ts",
+    "test": "tsx --test packages/core/test/*.test.ts",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/cli --noEmit && tsc -p apps/naive-handler --noEmit && tsc -p apps/reference-handler --noEmit && tsc -p apps/dashboard --noEmit",
+    "wtc": "tsx packages/cli/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  },
+  "license": "MIT"
+}
