@@ -1,8 +1,12 @@
-import { RunButton } from "../components/RunButton";
+import Link from "next/link";
+import type { ProviderName } from "@wtc/core";
+
 import { ReportView } from "../components/ReportView";
+import { RunButton } from "../components/RunButton";
+import { EmptyState, OfflineBanner } from "../components/States";
+import { formatWhen } from "../lib/format";
 import { handlerHealth } from "../lib/health";
 import { latestReport } from "../lib/reports";
-import type { ProviderName } from "@wtc/core";
 
 export const dynamic = "force-dynamic";
 
@@ -16,30 +20,38 @@ export default async function HomePage({
   const ready = health.naive && health.reference;
 
   return (
-    <main>
-      <section className="hero rise">
-        <p className="kicker">Chamber</p>
-        <h1>Chaos-test the webhook before it double-credits a customer.</h1>
-        <p className="lede">
-          Point the chamber at a handler. It signs Paystack, Stripe, and Flutterwave events locally, fires duplicates,
-          replays, bad signatures, and out-of-order refunds, then reads the handler&apos;s ledger back.
-        </p>
-      </section>
-      <div className="toolbar">
-        <div className="dots" aria-label="Handler status">
-          <span className={health.naive ? "dot on" : "dot"}>naive :4010</span>
-          <span className={health.reference ? "dot on" : "dot"}>reference :4020</span>
+    <div className="page">
+      <header className="page-head reveal">
+        <div className="page-head-text">
+          <p className="eyebrow">Chamber · overview</p>
+          <h1>Chaos-test the webhook before it double-credits a customer.</h1>
+          <p className="lede">
+            The chamber signs Paystack, Stripe, and Flutterwave events locally, fires duplicates, replays, bad
+            signatures, and out-of-order refunds at a handler, then reads its ledger back.
+          </p>
+          {report ? (
+            <p className="run-meta">
+              <span>Latest run</span>
+              <Link className="mono run-meta-id" href={`/reports/${report.id}`}>
+                {report.id}
+              </Link>
+              <span className="mono">{formatWhen(report.createdAt)}</span>
+              <a href={`/api/reports/${report.id}`} className="run-meta-link">
+                JSON
+              </a>
+            </p>
+          ) : null}
         </div>
         <RunButton disabled={!ready} />
-      </div>
-      {!ready ? (
-        <p className="lede">Start Postgres, then run <code>npm run torture</code>. That boots both handlers and writes a report.</p>
-      ) : null}
+      </header>
+
+      {!ready ? <OfflineBanner health={health} /> : null}
+
       {report ? (
         <ReportView report={report} provider={params.provider} hrefFor={(provider: ProviderName) => `/?provider=${provider}`} />
       ) : (
-        <div className="empty glass">No report yet. The first torture run writes one under <code>reports/</code>.</div>
+        <EmptyState />
       )}
-    </main>
+    </div>
   );
 }

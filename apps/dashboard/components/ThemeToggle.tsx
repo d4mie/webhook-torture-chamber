@@ -1,38 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+import { IconMoon, IconSun } from "./Icons";
 
 type Theme = "dark" | "light";
+
+const STORAGE_KEY = "wtc-theme";
 
 function readTheme(): Theme {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("dark");
+function subscribe(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
 
-  useEffect(() => {
-    setTheme(readTheme());
-  }, []);
+/** The server renders dark-first; the pre-paint script has already set the real theme before hydration. */
+const serverTheme = (): Theme => "dark";
+
+export function ThemeToggle({ withLabel = false }: { withLabel?: boolean }) {
+  const theme = useSyncExternalStore(subscribe, readTheme, serverTheme);
+  const next: Theme = theme === "dark" ? "light" : "dark";
 
   function toggle() {
-    const next: Theme = readTheme() === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("wtc-theme", next);
-    setTheme(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Private mode: the theme still applies for this page view.
+    }
   }
 
-  const next = theme === "dark" ? "light" : "dark";
-
   return (
-    <button type="button" className="theme press" onClick={toggle} aria-label={`Switch to ${next} mode`}>
-      <svg className="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-      </svg>
-      <svg className="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-        <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" />
-      </svg>
+    <button
+      type="button"
+      className={`theme-toggle press${withLabel ? " with-label" : ""}`}
+      onClick={toggle}
+      aria-label={`Switch to ${next} mode`}
+      title={`Switch to ${next} mode`}
+    >
+      {theme === "dark" ? <IconMoon size={16} /> : <IconSun size={16} />}
+      {withLabel ? <span aria-hidden="true">{theme === "dark" ? "Dark" : "Light"}</span> : null}
     </button>
   );
 }
