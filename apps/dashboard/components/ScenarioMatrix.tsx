@@ -5,7 +5,7 @@ import { IconCheck, IconCross, IconDash } from "./Icons";
 import { HANDLER_ORDER, PROVIDER_LABEL, scenarioIndex, scenariosFor, verdictOf } from "./scenarioData";
 import type { Verdict } from "./scenarioData";
 
-const WORD: Record<Verdict, string> = { pass: "pass", fail: "fail", skip: "skip", none: "not run" };
+const WORD: Record<Verdict, string> = { pass: "pass", fail: "fail", skip: "skip", unverified: "unverified", none: "not run" };
 
 function Glyph({ verdict }: { verdict: Verdict }) {
   if (verdict === "pass") return <IconCheck size={12} strokeWidth={3} />;
@@ -100,9 +100,11 @@ export function ScenarioMatrix({
                   const scenario = column.scenarios.find((item) => item.id === row.id);
                   const verdict = verdictOf(scenario);
                   const label = `${row.title}: ${column.handler.label} on ${PROVIDER_LABEL[column.provider]}, ${WORD[verdict]}`;
+                  const visual = verdict === "unverified" ? "skip" : verdict;
+                  const note = scenario?.detail ?? scenario?.unverifiedReason ?? scenario?.skipReason;
                   return (
                     <td key={`${column.handler.key}-${column.provider}`} className={index % PROVIDERS.length === 0 ? "group-start" : undefined}>
-                      <a className={`cell ${verdict}`} href={`${hrefFor(column.provider)}#sc-${row.id}`} title={scenario?.detail ? `${label}. ${scenario.detail}` : label}>
+                      <a className={`cell ${visual}`} href={`${hrefFor(column.provider)}#sc-${row.id}`} title={note ? `${label}. ${note}` : label}>
                         <span aria-hidden="true">
                           <Glyph verdict={verdict} />
                         </span>
@@ -120,12 +122,14 @@ export function ScenarioMatrix({
                 Passed
               </th>
               {columns.map((column, index) => {
-                const ran = column.scenarios.filter((item) => item.status !== "skipped").length;
-                const passed = column.scenarios.filter((item) => item.status === "passed").length;
+                const passed = column.scenarios.filter((item) => item.status === "passed" && !item.unverified).length;
+                const failed = column.scenarios.filter((item) => item.status === "failed").length;
+                const ran = passed + failed;
+                const label = ran === 0 && column.scenarios.some((item) => item.unverified) ? "unverified" : `${passed}/${ran}`;
                 return (
                   <td key={`${column.handler.key}-${column.provider}`} className={index % PROVIDERS.length === 0 ? "group-start" : undefined}>
-                    <span className={`mono num matrix-count ${passed === ran && ran > 0 ? "pos" : passed === 0 ? "neg" : ""}`}>
-                      {passed}/{ran}
+                    <span className={`mono num matrix-count ${ran > 0 && passed === ran ? "pos" : failed > 0 ? "neg" : ""}`}>
+                      {label}
                     </span>
                   </td>
                 );

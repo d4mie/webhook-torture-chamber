@@ -29,6 +29,9 @@ jobs:
       PAYSTACK_KEY_ID: whk_wtc_local
       STRIPE_WEBHOOK_SECRET: whsec_wtc_stripe_local_only
       FLUTTERWAVE_SECRET_HASH: wtc_flw_hash_local_only
+      MONNIFY_CLIENT_SECRET: wtc_monnify_client_secret_local_only
+      SQUAD_SECRET_KEY: wtc_squad_secret_local_only
+      OPAY_SECRET_KEY: wtc_opay_secret_local_only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,3 +43,54 @@ jobs:
       - run: npm run typecheck
       - run: npm run torture -- --ci
       - run: npm run build
+
+  action:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wtc
+          POSTGRES_PASSWORD: wtc
+          POSTGRES_DB: wtc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wtc -d wtc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://wtc:wtc@localhost:5432/wtc
+      WTC_ADMIN_TOKEN: dev-admin-token
+      PAYSTACK_SECRET_KEY: sk_test_wtc_local_only
+      PAYSTACK_WEBHOOK_SECRET: whsec_wtc_paystack_local_only
+      PAYSTACK_KEY_ID: whk_wtc_local
+      STRIPE_WEBHOOK_SECRET: whsec_wtc_stripe_local_only
+      FLUTTERWAVE_SECRET_HASH: wtc_flw_hash_local_only
+      MONNIFY_CLIENT_SECRET: wtc_monnify_client_secret_local_only
+      SQUAD_SECRET_KEY: wtc_squad_secret_local_only
+      OPAY_SECRET_KEY: wtc_opay_secret_local_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run migrate
+      - name: Start the reference handler
+        run: |
+          npx tsx apps/reference-handler/src/index.ts &
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4020/health && exit 0
+            sleep 1
+          done
+          echo "reference handler did not become healthy" >&2
+          exit 1
+      - uses: ./
+        with:
+          target: http://127.0.0.1:4020
+          provider: paystack
+          scenario: exact-duplicate
+          admin-token: dev-admin-token

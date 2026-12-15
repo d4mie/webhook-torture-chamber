@@ -80,6 +80,48 @@ export function decide(
     return { state: next, postings, note: next.chargePosted && postings.length === 0 ? "duplicate charge ignored" : "charge posted" };
   }
 
+  if (event.kind === "transfer.failed") {
+    if (next.status === "initialized" || next.status === "pending") {
+      next.status = "failed";
+      return { state: next, postings: [], note: "transfer marked failed" };
+    }
+    return { state: next, postings: [], note: "ignored transfer failure after settlement" };
+  }
+
+  if (event.kind === "transfer.success") {
+    const postings: Posting[] = [];
+    if (!next.chargePosted) {
+      postings.push(refundPosting(event.eventId, event.amountMinor));
+      next.chargePosted = true;
+    }
+    if (next.refundRequested && !next.refundPosted && next.refundEventId) {
+      postings.push(chargePosting(next.refundEventId, event.amountMinor));
+      next.refundPosted = true;
+      next.status = "reversed";
+      return { state: next, postings, note: "transfer settled a reversal that arrived first" };
+    }
+    if (next.status !== "reversed") next.status = "success";
+    return { state: next, postings, note: postings.length === 0 ? "duplicate transfer ignored" : "transfer posted" };
+  }
+
+  if (event.kind === "transfer.reversed") {
+    next.refundRequested = true;
+    if (!next.refundEventId) next.refundEventId = event.eventId;
+    if (!next.chargePosted) {
+      return { state: next, postings: [], note: "transfer reversal recorded before the payout" };
+    }
+    if (!next.refundPosted) {
+      next.refundPosted = true;
+      next.status = "reversed";
+      return {
+        state: next,
+        postings: [chargePosting(event.eventId, event.amountMinor)],
+        note: "transfer reversal posted",
+      };
+    }
+    return { state: next, postings: [], note: "duplicate transfer reversal ignored" };
+  }
+
   next.refundRequested = true;
   if (!next.refundEventId) next.refundEventId = event.eventId;
   if (!next.chargePosted) {

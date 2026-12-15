@@ -1,0 +1,57 @@
+name: Webhook Torture Chamber
+description: Run webhook scenarios against a payment handler and write a report plus a pass/fail badge.
+
+inputs:
+  target:
+    description: Base URL of the handler under test.
+    required: true
+  provider:
+    description: Processor profile (paystack, stripe, flutterwave, monnify, squad, opay, moniepoint).
+    required: true
+  scenario:
+    description: Optional scenario id. Empty runs the whole catalogue.
+    required: false
+    default: ""
+  admin-token:
+    description: Value of the x-wtc-admin header.
+    required: false
+    default: dev-admin-token
+  report-path:
+    description: JSON report path, relative to the caller workspace.
+    required: false
+    default: wtc-report.json
+  badge:
+    description: Badge format, svg or shields. Empty skips the badge.
+    required: false
+    default: shields
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install the chamber
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        if [ ! -x node_modules/.bin/tsx ]; then
+          npm ci
+        fi
+    - name: Run scenarios
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        WTC_ADMIN_TOKEN: ${{ inputs.admin-token }}
+      run: |
+        set -euo pipefail
+        report="${{ github.workspace }}/${{ inputs.report-path }}"
+        args=(run --target "${{ inputs.target }}" --provider "${{ inputs.provider }}" --plain --json "$report")
+        if [ -n "${{ inputs.scenario }}" ]; then
+          args+=(--scenario "${{ inputs.scenario }}")
+        fi
+        if [ -n "${{ inputs.badge }}" ]; then
+          args+=(--badge "${{ inputs.badge }}" --badge-out "${report}.badge")
+        fi
+        npx tsx packages/cli/src/main.ts "${args[@]}"

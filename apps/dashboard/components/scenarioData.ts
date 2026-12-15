@@ -10,13 +10,20 @@ export const PROVIDER_LABEL: Record<ProviderName, string> = {
   paystack: "Paystack",
   stripe: "Stripe",
   flutterwave: "Flutterwave",
+  monnify: "Monnify",
+  squad: "Squad",
+  opay: "OPay",
+  moniepoint: "Moniepoint",
 };
 
-export type Verdict = "pass" | "fail" | "skip" | "none";
+export type Verdict = "pass" | "fail" | "skip" | "unverified" | "none";
 
 export function verdictOf(scenario: ScenarioResult | undefined): Verdict {
   if (!scenario) return "none";
-  return scenario.status === "passed" ? "pass" : scenario.status === "failed" ? "fail" : "skip";
+  if (scenario.status === "failed") return "fail";
+  if (scenario.status === "skipped") return "skip";
+  if (scenario.unverified) return "unverified";
+  return "pass";
 }
 
 export function isProvider(value: string | undefined): value is ProviderName {

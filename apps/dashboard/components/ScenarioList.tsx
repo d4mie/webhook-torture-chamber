@@ -9,13 +9,14 @@ const PILL: Record<Verdict, { className: string; text: string }> = {
   pass: { className: "pill pill-pos", text: "Pass" },
   fail: { className: "pill pill-neg", text: "Fail" },
   skip: { className: "pill pill-muted", text: "Skip" },
+  unverified: { className: "pill pill-muted", text: "Unverified" },
   none: { className: "pill pill-muted", text: "n/a" },
 };
 
 function VerdictCell({ who, scenario }: { who: string; scenario: ScenarioResult | undefined }) {
   const verdict = verdictOf(scenario);
   const pill = PILL[verdict];
-  const note = scenario?.detail ?? scenario?.skipReason ?? scenario?.error;
+  const note = scenario?.detail ?? scenario?.unverifiedReason ?? scenario?.skipReason ?? scenario?.error;
   return (
     <div className="sc-verdict">
       <span className="sc-who">{who}</span>
@@ -64,7 +65,9 @@ function Timeline({ who, scenario }: { who: string; scenario: ScenarioResult | u
 
 function tabDot(scenarios: ScenarioResult[]): "pass" | "fail" | "none" {
   if (scenarios.length === 0) return "none";
-  return scenarios.some((item) => item.status === "failed") ? "fail" : "pass";
+  if (scenarios.some((item) => item.status === "failed")) return "fail";
+  if (scenarios.some((item) => item.status === "passed" && !item.unverified)) return "pass";
+  return "none";
 }
 
 export function ScenarioList({

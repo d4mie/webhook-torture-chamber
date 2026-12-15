@@ -8,6 +8,9 @@ export const LOCAL_SECRETS: ChamberSecrets = {
   paystackKeyId: "whk_wtc_local",
   stripeWebhookSecret: "whsec_wtc_stripe_local_only",
   flutterwaveSecretHash: "wtc_flw_hash_local_only",
+  monnifyClientSecret: "wtc_monnify_client_secret_local_only",
+  squadSecretKey: "wtc_squad_secret_local_only",
+  opaySecretKey: "wtc_opay_secret_local_only",
   toleranceSeconds: DEFAULTS.toleranceSeconds,
 };
 
@@ -19,6 +22,9 @@ export function loadSecrets(env: NodeJS.ProcessEnv = process.env): ChamberSecret
     paystackKeyId: env.PAYSTACK_KEY_ID || LOCAL_SECRETS.paystackKeyId,
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || LOCAL_SECRETS.stripeWebhookSecret,
     flutterwaveSecretHash: env.FLUTTERWAVE_SECRET_HASH || LOCAL_SECRETS.flutterwaveSecretHash,
+    monnifyClientSecret: env.MONNIFY_CLIENT_SECRET || LOCAL_SECRETS.monnifyClientSecret,
+    squadSecretKey: env.SQUAD_SECRET_KEY || LOCAL_SECRETS.squadSecretKey,
+    opaySecretKey: env.OPAY_SECRET_KEY || LOCAL_SECRETS.opaySecretKey,
     toleranceSeconds: Number.isFinite(tolerance) && tolerance > 0 ? tolerance : DEFAULTS.toleranceSeconds,
   };
 }

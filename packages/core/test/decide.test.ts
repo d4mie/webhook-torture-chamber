@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { INITIAL_TX_STATE, decide } from "../src/decide.js";
+import type { FinancialKind } from "../src/types.js";
 import { merchantBalance, signedSum } from "../src/money.js";
 import type { TxState } from "../src/types.js";
 
-function apply(state: TxState, kind: "charge.pending" | "charge.success" | "charge.failed" | "refund", eventId: string) {
+function apply(state: TxState, kind: FinancialKind, eventId: string) {
   return decide(state, { kind, eventId, amountMinor: 500_000 });
 }
 
@@ -49,6 +50,27 @@ test("failure does not unwind a settled charge", () => {
   const failed = apply(charge.state, "charge.failed", "evt_failed");
   assert.equal(failed.state.status, "success");
   assert.equal(failed.postings.length, 0);
+});
+
+test("a transfer reversal after a payout restores the balance", () => {
+  const sent = apply(INITIAL_TX_STATE, "transfer.success", "evt_transfer");
+  assert.equal(sent.state.status, "success");
+  assert.equal(merchantBalance(sent.postings.flatMap((posting) => [...posting.legs])), -500_000);
+  const reversed = apply(sent.state, "transfer.reversed", "evt_reversal");
+  assert.equal(reversed.state.status, "reversed");
+  const legs = [...sent.postings, ...reversed.postings].flatMap((posting) => [...posting.legs]);
+  assert.equal(signedSum(legs), 0);
+  assert.equal(merchantBalance(legs), 0);
+});
+
+test("a reversal that arrives before the payout still nets to zero", () => {
+  const early = apply(INITIAL_TX_STATE, "transfer.reversed", "evt_reversal");
+  assert.equal(early.postings.length, 0);
+  const sent = apply(early.state, "transfer.success", "evt_transfer");
+  assert.equal(sent.state.status, "reversed");
+  const legs = sent.postings.flatMap((posting) => [...posting.legs]);
+  assert.equal(signedSum(legs), 0);
+  assert.equal(merchantBalance(legs), 0);
 });
 
 test("every posting is a balanced pair", () => {
