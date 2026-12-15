@@ -8,7 +8,15 @@ You point the chamber at a webhook URL. It signs Paystack, Stripe, and Flutterwa
 
 No Paystack or Stripe account is required. Signatures are generated in-process. A real Paystack test key can be plugged in later through the verifier adapter.
 
-<!-- Demo GIF: record the dashboard and save it as docs/demo.gif. The file is not in the repo yet. -->
+## Why this matters
+
+A small business or a nonprofit taking payments on Paystack, Flutterwave, or Stripe does not get each event once. The provider retries a slow or failed handler, resends old events, and a forged webhook gets through if the signature check is loose. Any of those can credit a customer twice, or credit a payment that never happened.
+
+This is a free, open way to test the handler before launch. It signs the events on your own machine, so no provider account is required, and the run fails when the books are wrong.
+
+It is the before-launch companion to [Reconcile NG](https://d4mie.github.io/reconcile-ng/), which catches what still slips through after the system is live. Reconcile NG is MIT-licensed at [d4mie/reconcile-ng](https://github.com/d4mie/reconcile-ng).
+
+![A dashboard run: the naive handler goes red and the reference handler goes green](docs/demo.gif)
 
 The dashboard is dark first, with a light mode on the header toggle.
 
@@ -29,7 +37,7 @@ npm run torture
 npm run dev
 ```
 
-`npm run torture` migrates Postgres, starts both sample handlers, runs every scenario against both, and writes `reports/<id>.json`. Open [http://localhost:3000](http://localhost:3000) for the dashboard and [http://localhost:3000/reports/&lt;id&gt;](http://localhost:3000/reports) for the shareable page. The same JSON is at `/api/reports/<id>`.
+`npm run torture` migrates Postgres, starts both sample handlers, runs every scenario against both, and writes `reports/<id>.json`. Open [http://localhost:3000](http://localhost:3000) for the dashboard. The shareable page for that run is `http://localhost:3000/reports/<id>`, and the same JSON is at `/api/reports/<id>`.
 
 | Process | URL |
 | --- | --- |
@@ -180,4 +188,4 @@ scripts/torture.ts   the one command
 
 ## License
 
-MIT.
+[MIT](LICENSE). Copyright (c) 2026 Damilola Ogunnaike.
