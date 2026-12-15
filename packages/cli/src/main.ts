@@ -1,7 +1,19 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { addCounts, adminToken, countScenarios, formatReport, loadSecrets, PROVIDERS, runSuite } from "@wtc/core";
+import {
+  addCounts,
+  adminToken,
+  badgeSvg,
+  countScenarios,
+  formatReport,
+  loadSecrets,
+  plainLanguageSummary,
+  PROVIDERS,
+  runSuite,
+  scenarioMap,
+  shieldsBadge,
+} from "@wtc/core";
 import type { HandlerRun, ProviderName, Report } from "@wtc/core";
 
 function flag(name: string): string[] {
@@ -19,23 +31,45 @@ function flag(name: string): string[] {
   return values;
 }
 
+function hasFlag(name: string): boolean {
+  return process.argv.slice(2).includes(`--${name}`);
+}
+
 function isProvider(value: string): value is ProviderName {
   return (PROVIDERS as readonly string[]).includes(value);
 }
 
 function usage(): void {
+  const names = PROVIDERS.join("|");
   console.log(`Webhook Torture Chamber
 
 Usage:
-  wtc run --target <url> --provider paystack|stripe|flutterwave [--scenario <id>] [--json <file>]
+  wtc run --target <url> --provider ${names} [--scenario <id>] [--json <file>] [--plain] [--badge svg|shields]
+  wtc map [--out scenarios.json]
 
 Example:
   npx wtc run --target http://127.0.0.1:4020 --provider paystack
 `);
 }
 
+async function writeText(file: string, contents: string): Promise<void> {
+  await mkdir(path.dirname(path.resolve(file)), { recursive: true });
+  await writeFile(file, contents.endsWith("\n") ? contents : `${contents}\n`);
+}
+
 async function run(): Promise<void> {
   const [command] = process.argv.slice(2);
+  if (command === "map") {
+    const out = flag("out")[0];
+    const body = `${JSON.stringify(scenarioMap(), null, 2)}\n`;
+    if (out) {
+      await writeText(out, body);
+      console.log(`Wrote ${out}`);
+    } else {
+      process.stdout.write(body);
+    }
+    return;
+  }
   if (command !== "run") {
     usage();
     process.exit(command === undefined || command === "--help" || command === "help" ? 0 : 1);
@@ -44,8 +78,13 @@ async function run(): Promise<void> {
   const providers = flag("provider");
   const scenarios = flag("scenario");
   const jsonPath = flag("json")[0];
+  const badge = flag("badge")[0];
   if (!target || providers.length === 0 || providers.some((provider) => !isProvider(provider))) {
     usage();
+    process.exit(1);
+  }
+  if (badge && badge !== "svg" && badge !== "shields") {
+    console.error("--badge must be svg or shields");
     process.exit(1);
   }
 
@@ -74,10 +113,28 @@ async function run(): Promise<void> {
     },
   };
   console.log(formatReport(report));
+  if (hasFlag("plain") || flag("plain").length > 0) {
+    console.log("");
+    console.log(plainLanguageSummary(report, handler.handler));
+  }
   if (jsonPath) {
-    await mkdir(path.dirname(path.resolve(jsonPath)), { recursive: true });
-    await writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
+    await writeText(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
     console.log(`JSON ${jsonPath}`);
+  }
+  if (badge) {
+    const counts = {
+      passed: report.summary[handler.handler]?.passed ?? 0,
+      failed: report.summary[handler.handler]?.failed ?? 0,
+      scored: (report.summary[handler.handler]?.passed ?? 0) + (report.summary[handler.handler]?.failed ?? 0),
+    };
+    const body = badge === "svg" ? badgeSvg(counts) : `${JSON.stringify(shieldsBadge(counts), null, 2)}\n`;
+    const badgePath = flag("badge-out")[0];
+    if (badgePath) {
+      await writeText(badgePath, body);
+      console.log(`Badge ${badgePath}`);
+    } else {
+      process.stdout.write(body.endsWith("\n") ? body : `${body}\n`);
+    }
   }
   const failed = handler.providers.some((provider) => provider.scenarios.some((scenario) => scenario.status === "failed"));
   if (failed) process.exit(1);

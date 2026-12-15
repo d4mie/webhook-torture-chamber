@@ -1,5 +1,6 @@
 import { createHandlerClient } from "./http.js";
-import { SCENARIOS, scenarioDetail } from "./scenarios.js";
+import { processorProfile } from "./processors.js";
+import { SCENARIOS, scenarioDetail, unverifiedReasonFor } from "./scenarios.js";
 import type { ScenarioContext } from "./scenarios.js";
 import type { ChamberSecrets, ProviderName, ProviderRun, ScenarioResult } from "./types.js";
 
@@ -21,21 +22,31 @@ export async function runSuite(options: {
     ? SCENARIOS.filter((scenario) => options.scenarioIds?.includes(scenario.id))
     : SCENARIOS;
 
+  const profile = processorProfile(options.provider);
+  const warnings = profile.signatureStatus === "unverified" && profile.unverifiedReason ? [profile.unverifiedReason] : [];
+  if (profile.amountUnitStatus === "unverified") warnings.push(profile.amountNote);
+
   const scenarios: ScenarioResult[] = [];
   for (const scenario of selected) {
     const started = Date.now();
-    if (scenario.applies && !scenario.applies(options.provider)) {
+    const blocked = !profile.signsWithCandidate
+      ? (profile.unverifiedReason ?? `${profile.displayName} is unverified. Skipped, not passed.`)
+      : scenario.skipReasonFor?.(options.provider);
+    if (blocked) {
       scenarios.push({
         id: scenario.id,
         title: scenario.title,
         summary: scenario.summary,
+        booksImpact: scenario.booksImpact,
+        findingIds: [...scenario.findingIds],
         status: "skipped",
-        skipReason: scenario.skipReason,
+        skipReason: blocked,
         durationMs: Date.now() - started,
         assertions: [],
       });
       continue;
     }
+    const unverifiedReason = unverifiedReasonFor(options.provider, scenario.id);
 
     const assertions = [];
     const ctx: ScenarioContext = {
@@ -73,17 +84,22 @@ export async function runSuite(options: {
     }
 
     const passed = assertions.length > 0 && assertions.every((assertion) => assertion.passed);
+    const assertionDetail = scenarioDetail(assertions);
+    const detail = [assertionDetail, passed ? undefined : scenario.booksImpact].filter((part) => part).join(" — ");
     scenarios.push({
       id: scenario.id,
       title: scenario.title,
       summary: scenario.summary,
+      booksImpact: scenario.booksImpact,
+      findingIds: [...scenario.findingIds],
       status: passed ? "passed" : "failed",
+      ...(unverifiedReason ? { unverified: true, unverifiedReason } : {}),
       durationMs: Date.now() - started,
       assertions,
-      detail: scenarioDetail(assertions),
+      ...(detail ? { detail } : {}),
       ...(error ? { error } : {}),
     });
   }
 
-  return { provider: options.provider, scenarios };
+  return { provider: options.provider, warnings, scenarios };
 }

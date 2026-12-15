@@ -26,8 +26,9 @@ export default async function HomePage({
           <p className="eyebrow">Chamber · overview</p>
           <h1>Chaos-test the webhook before it double-credits a customer.</h1>
           <p className="lede">
-            The chamber signs Paystack, Stripe, and Flutterwave events locally, fires duplicates, replays, bad
-            signatures, and out-of-order refunds at a handler, then reads its ledger back.
+            The chamber signs Paystack, Flutterwave, Monnify, Squad, OPay, and Stripe events locally, fires
+            duplicates, replays, refunds, and bad signatures at a handler, then reads its ledger back. Moniepoint
+            stays listed and unverified until a public signature scheme exists.
           </p>
           {report ? (
             <p className="run-meta">

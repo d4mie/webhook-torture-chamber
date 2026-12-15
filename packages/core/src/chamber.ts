@@ -9,11 +9,15 @@ import type { ChamberSecrets, Counts, Exhibit, HandlerRun, ProviderName, Report,
 import { CHARGE_AMOUNT_MINOR, DEFAULTS, PROVIDERS } from "./types.js";
 
 export function countScenarios(scenarios: ScenarioResult[]): Counts {
-  return {
-    passed: scenarios.filter((scenario) => scenario.status === "passed").length,
-    failed: scenarios.filter((scenario) => scenario.status === "failed").length,
-    skipped: scenarios.filter((scenario) => scenario.status === "skipped").length,
-  };
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const scenario of scenarios) {
+    if (scenario.status === "failed") failed += 1;
+    else if (scenario.status === "skipped" || scenario.unverified) skipped += 1;
+    else passed += 1;
+  }
+  return { passed, failed, skipped };
 }
 
 export function addCounts(counts: Counts[]): Counts {
@@ -138,6 +142,10 @@ const NAIVE_MUST_FAIL = [
   "amount-mismatch",
   "unknown-event",
   "malformed-body",
+  "refund-after-success",
+  "transfer-reversed",
+  "kobo-naira-confusion",
+  "late-signed-webhook",
 ] as const;
 
 /** The chamber is only "done" when the reference handler is clean and the naive one is visibly not. */
@@ -184,11 +192,14 @@ export function formatReport(report: Report): string {
   const lines: string[] = ["Webhook Torture Chamber", ""];
   for (const handler of report.handlers) {
     for (const provider of handler.providers) {
+      for (const warning of provider.warnings) {
+        lines.push(`${handler.handler.padEnd(10)} ${provider.provider.padEnd(12)} UNVERIFIED  ${warning}`);
+      }
       for (const scenario of provider.scenarios) {
-        const mark = scenario.status === "passed" ? "PASS" : scenario.status === "failed" ? "FAIL" : "SKIP";
-        const extra = scenario.detail ?? scenario.skipReason ?? "";
+        const mark = scenario.status === "failed" ? "FAIL" : scenario.status === "skipped" ? "SKIP" : scenario.unverified ? "UNVERIFIED" : "PASS";
+        const extra = scenario.detail ?? scenario.unverifiedReason ?? scenario.skipReason ?? "";
         lines.push(
-          `${handler.handler.padEnd(10)} ${provider.provider.padEnd(12)} ${scenario.id.padEnd(24)} ${mark.padEnd(4)} ${extra}`,
+          `${handler.handler.padEnd(10)} ${provider.provider.padEnd(12)} ${scenario.id.padEnd(24)} ${mark.padEnd(10)} ${extra}`,
         );
       }
     }

@@ -5,8 +5,12 @@ import {
   adminToken,
   loadSecrets,
   parseEvent,
+  paystackPaidAtSeconds,
+  processorProfile,
+  providerFromPath,
   readRequestBody,
   sendJson,
+  timestampIsStale,
   verifySignature,
 } from "@wtc/core";
 import type { FinancialKind, ProviderName, VerifySnapshot } from "@wtc/core";
@@ -15,17 +19,17 @@ import { rememberEvent, settle } from "./apply.js";
 import { insertTransaction, pool, recordRejection, resetState } from "./db.js";
 import type { TxRow } from "./db.js";
 
-const PROVIDER_NAMES = new Set<ProviderName>(["paystack", "stripe", "flutterwave"]);
-
 interface ControlState {
   delayMs: number;
   failNext: number;
 }
 
 const control: ControlState = { delayMs: 0, failNext: 0 };
+let inFlight = 0;
+let inFlightPeak = 0;
 
 function isProvider(value: string): value is ProviderName {
-  return PROVIDER_NAMES.has(value as ProviderName);
+  return providerFromPath(`/webhooks/${value}`) === value;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -90,13 +94,33 @@ async function snapshot(): Promise<VerifySnapshot> {
     })),
     processedEventIds: events.rows.map((row) => row.id),
     rejections: rejections.rows.map((row) => ({ kind: row.kind, detail: row.detail })),
+    inFlightPeak,
   };
 }
 
 async function onWebhook(provider: ProviderName, rawBody: string, headers: NodeJS.Dict<string | string[]>): Promise<{ status: number; body: unknown }> {
+  inFlight += 1;
+  inFlightPeak = Math.max(inFlightPeak, inFlight);
+  try {
+    return await handleWebhook(provider, rawBody, headers);
+  } finally {
+    inFlight -= 1;
+  }
+}
+
+async function handleWebhook(provider: ProviderName, rawBody: string, headers: NodeJS.Dict<string | string[]>): Promise<{ status: number; body: unknown }> {
   if (control.delayMs > 0) await sleep(control.delayMs);
 
-  const verdict = verifySignature(provider, rawBody, headers, loadSecrets(), Math.floor(Date.now() / 1000));
+  const profile = processorProfile(provider);
+  if (!profile.signsWithCandidate) {
+    const detail = profile.unverifiedReason ?? `${profile.displayName} is unverified`;
+    await recordRejection("unverified_processor", detail);
+    return { status: 501, body: { error: "unverified_processor", detail } };
+  }
+
+  const secrets = loadSecrets();
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const verdict = verifySignature(provider, rawBody, headers, secrets, nowSeconds);
   if (!verdict.ok) {
     await recordRejection(rejectionKind(verdict.reason), verdict.reason);
     // Same 401 either way. The verify snapshot keeps the specific reason for the chamber.
@@ -109,6 +133,16 @@ async function onWebhook(provider: ProviderName, rawBody: string, headers: NodeJ
   } catch {
     await recordRejection("malformed", "invalid json");
     return { status: 400, body: { error: "malformed_body" } };
+  }
+
+  // x-paystack-signature has no clock. A fresh Paystack-Signature is a re-signed retry and does not reach here.
+  // https://paystack.com/docs/payments/webhooks/
+  if (provider === "paystack" && verdict.scheme === "x-paystack-signature") {
+    const paidAt = paystackPaidAtSeconds(payload);
+    if (paidAt !== null && timestampIsStale(paidAt, nowSeconds, secrets.toleranceSeconds)) {
+      await recordRejection("stale_timestamp", "legacy signature has no clock and paid_at is outside the tolerance window");
+      return { status: 401, body: { error: "invalid_signature" } };
+    }
   }
 
   const event = parseEvent(provider, payload);
@@ -183,6 +217,7 @@ export function startReferenceHandler(port: number): Promise<void> {
         await resetState();
         control.delayMs = 0;
         control.failNext = 0;
+        inFlightPeak = 0;
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -214,10 +249,10 @@ export function startReferenceHandler(port: number): Promise<void> {
         return;
       }
 
-      const webhook = path.match(/^\/webhooks\/(paystack|stripe|flutterwave)$/);
-      if (req.method === "POST" && webhook?.[1] && isProvider(webhook[1])) {
+      const webhookProvider = providerFromPath(path);
+      if (req.method === "POST" && webhookProvider) {
         const rawBody = await readRequestBody(req);
-        const result = await onWebhook(webhook[1], rawBody, req.headers);
+        const result = await onWebhook(webhookProvider, rawBody, req.headers);
         sendJson(res, result.status, result.body);
         return;
       }

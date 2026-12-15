@@ -6,7 +6,7 @@ import { CopyButton } from "../../components/CopyChip";
 export const metadata: Metadata = { title: "Verification contract" };
 
 const WEBHOOK = `POST /webhooks/:provider
-provider = paystack | stripe | flutterwave
+provider = paystack | stripe | flutterwave | monnify | squad | opay | moniepoint
 
 Raw body, signed with the provider's scheme.
 2xx  accepted, including a duplicate the handler has already posted

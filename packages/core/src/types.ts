@@ -1,12 +1,34 @@
-export type ProviderName = "paystack" | "stripe" | "flutterwave";
+export type ProviderName =
+  | "paystack"
+  | "stripe"
+  | "flutterwave"
+  | "monnify"
+  | "squad"
+  | "opay"
+  | "moniepoint";
 
-export const PROVIDERS: readonly ProviderName[] = ["paystack", "stripe", "flutterwave"];
+export const PROVIDERS: readonly ProviderName[] = [
+  "paystack",
+  "stripe",
+  "flutterwave",
+  "monnify",
+  "squad",
+  "opay",
+  "moniepoint",
+];
 
-export type FinancialKind = "charge.pending" | "charge.success" | "charge.failed" | "refund";
+export type FinancialKind =
+  | "charge.pending"
+  | "charge.success"
+  | "charge.failed"
+  | "refund"
+  | "transfer.success"
+  | "transfer.failed"
+  | "transfer.reversed";
 
 export type EventKind = FinancialKind | "unknown" | "malformed";
 
-export type TxStatus = "initialized" | "pending" | "success" | "failed" | "refunded";
+export type TxStatus = "initialized" | "pending" | "success" | "failed" | "refunded" | "reversed";
 
 export type SignatureMode = "valid" | "invalid" | "missing";
 
@@ -16,7 +38,13 @@ export interface ChamberSecrets {
   paystackKeyId: string;
   stripeWebhookSecret: string;
   flutterwaveSecretHash: string;
-  /** Reject Stripe and Paystack-Signature timestamps further than this many seconds away. */
+  /** Monnify client secret. The signature scheme itself is unverified; see processors.ts. */
+  monnifyClientSecret: string;
+  /** Squad secret key. Signs the card webhook as HMAC-SHA512, uppercase hex. */
+  squadSecretKey: string;
+  /** OPay secret key. HMAC-SHA3-512 of the documented canonical string. */
+  opaySecretKey: string;
+  /** Reject timestamped signatures, and a Paystack legacy header with an old paid_at, further than this many seconds away. */
   toleranceSeconds: number;
 }
 
@@ -35,6 +63,11 @@ export interface DeliveryRequest {
   signature: SignatureMode;
   /** Used when kind is "unknown". */
   unknownType?: string;
+  /**
+   * Paystack only. `legacy-only` sends x-paystack-signature and omits Paystack-Signature.
+   * That header has no clock, so a handler must also look at paid_at.
+   */
+  headerMode?: "default" | "legacy-only";
 }
 
 export interface SignedDelivery {
@@ -126,6 +159,12 @@ export interface VerifySnapshot {
   transactions: TransactionView[];
   processedEventIds: string[];
   rejections: RejectionView[];
+  /**
+   * Highest number of webhook requests inside the handler at once since the last reset.
+   * Sample handlers set this so the concurrency test can prove overlap. A handler under
+   * test may omit it; scenarios do not score it.
+   */
+  inFlightPeak?: number;
 }
 
 export interface Assertion {
@@ -139,8 +178,18 @@ export interface ScenarioResult {
   id: string;
   title: string;
   summary: string;
+  /** What the books look like if a handler fails this check. */
+  booksImpact: string;
+  /** Finding ids this scenario is there to prevent. See findings.ts. */
+  findingIds: string[];
   status: "passed" | "failed" | "skipped";
   skipReason?: string;
+  /**
+   * The check ran, but the processor profile is not fully verified from public docs.
+   * A pass here is not a pass. formatReport and the plain summary say so.
+   */
+  unverified?: boolean;
+  unverifiedReason?: string;
   durationMs: number;
   assertions: Assertion[];
   detail?: string;
@@ -149,6 +198,8 @@ export interface ScenarioResult {
 
 export interface ProviderRun {
   provider: ProviderName;
+  /** Plain warnings that must be printed. Unverified profiles always set this. */
+  warnings: string[];
   scenarios: ScenarioResult[];
 }
 

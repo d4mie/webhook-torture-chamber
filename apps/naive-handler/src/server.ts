@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import type { Server } from "node:http";
 
 import {
   adminAuthorized,
   adminToken,
   parseEvent,
+  processorProfile,
+  providerFromPath,
   readRequestBody,
   sendJson,
   signedSum,
@@ -26,9 +29,8 @@ const ledger: LedgerLine[] = [];
 let balanceMinor = 0;
 const control = { delayMs: 0, failNext: 0 };
 
-function isProvider(value: string): value is ProviderName {
-  return value === "paystack" || value === "stripe" || value === "flutterwave";
-}
+let inFlight = 0;
+let inFlightPeak = 0;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,6 +43,7 @@ function reset(): void {
   balanceMinor = 0;
   control.delayMs = 0;
   control.failNext = 0;
+  inFlightPeak = 0;
 }
 
 function snapshot(): VerifySnapshot {
@@ -53,6 +56,7 @@ function snapshot(): VerifySnapshot {
     transactions: [...transactions.values()],
     processedEventIds: [...processedEventIds],
     rejections: [],
+    inFlightPeak,
   };
 }
 
@@ -70,6 +74,21 @@ function credit(reference: string, eventId: string, amountMinor: number): void {
 }
 
 async function onWebhook(provider: ProviderName, rawBody: string): Promise<{ status: number; body: unknown }> {
+  inFlight += 1;
+  inFlightPeak = Math.max(inFlightPeak, inFlight);
+  try {
+    return await handleWebhook(provider, rawBody);
+  } finally {
+    inFlight -= 1;
+  }
+}
+
+async function handleWebhook(provider: ProviderName, rawBody: string): Promise<{ status: number; body: unknown }> {
+  const profile = processorProfile(provider);
+  if (!profile.signsWithCandidate) {
+    return { status: 501, body: { error: "unverified_processor", detail: profile.unverifiedReason } };
+  }
+
   let payload: unknown;
   try {
     payload = JSON.parse(rawBody);
@@ -100,19 +119,8 @@ async function onWebhook(provider: ProviderName, rawBody: string): Promise<{ sta
     credit(tx.reference, event.eventId, event.amountMinor);
     tx.status = "success";
     tx.chargePosted = true;
-  } else if (tx.status === "success") {
-    balanceMinor -= event.amountMinor;
-    tx.status = "refunded";
-    tx.refundPosted = true;
-    ledger.push({
-      id: randomUUID(),
-      reference: tx.reference,
-      eventId: event.eventId,
-      account: "merchant_payable",
-      direction: "debit",
-      amountMinor: event.amountMinor,
-      currency: "NGN",
-    });
+  } else if (event.kind === "refund" || event.kind === "transfer.success" || event.kind === "transfer.failed" || event.kind === "transfer.reversed") {
+    // Refunds and reversals are acknowledged and ignored. The order stays as it was.
   }
 
   if (control.failNext > 0) {
@@ -122,7 +130,7 @@ async function onWebhook(provider: ProviderName, rawBody: string): Promise<{ sta
   return { status: 200, body: { ok: true } };
 }
 
-export function startNaiveHandler(port: number): Promise<void> {
+export function startNaiveHandler(port: number): Promise<Server> {
   const token = adminToken();
   const server = createServer(async (req, res) => {
     const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
@@ -175,9 +183,9 @@ export function startNaiveHandler(port: number): Promise<void> {
         sendJson(res, 201, { ok: true });
         return;
       }
-      const webhook = path.match(/^\/webhooks\/(paystack|stripe|flutterwave)$/);
-      if (req.method === "POST" && webhook?.[1] && isProvider(webhook[1])) {
-        const result = await onWebhook(webhook[1], await readRequestBody(req));
+      const webhookProvider = providerFromPath(path);
+      if (req.method === "POST" && webhookProvider) {
+        const result = await onWebhook(webhookProvider, await readRequestBody(req));
         sendJson(res, result.status, result.body);
         return;
       }
@@ -191,7 +199,7 @@ export function startNaiveHandler(port: number): Promise<void> {
   return new Promise((resolve) => {
     server.listen(port, "0.0.0.0", () => {
       console.log(`[naive] listening on ${port}`);
-      resolve();
+      resolve(server);
     });
   });
 }

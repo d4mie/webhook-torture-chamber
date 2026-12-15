@@ -49,7 +49,7 @@ npm run dev
 One provider, one target:
 
 ```bash
-npx wtc run --target http://127.0.0.1:4020 --provider paystack
+npx wtc run --target http://127.0.0.1:4020 --provider paystack --plain
 npx wtc run --target http://127.0.0.1:4010 --provider stripe --scenario exact-duplicate
 ```
 
@@ -97,6 +97,45 @@ flowchart LR
 | Malformed body | Valid signature, bytes that are not JSON. 400, not a retry loop |
 
 Amounts are kobo throughout the chamber. ₦5,000 is `500000`. Flutterwave's webhook sends that as `5000` naira; the parser converts it. Getting this backwards is a classic way to credit ₦50.
+
+## Four more, from a Lagos checkout
+
+The twelve above are the generic failures. A run against a Lagos food business also showed a refund left on the books as paid, a transfer reversal ignored, a kobo figure treated as naira, and a webhook signed six hours earlier accepted. Those are scenarios too. Each one names the finding it prevents. The machine-readable map is [`scenarios.json`](scenarios.json). Finding ids that [Reconcile NG](https://github.com/d4mie/reconcile-ng) already uses are copied. The rest are defined in [`docs/findings.md`](docs/findings.md) for Reconcile NG to adopt.
+
+| Scenario | What it proves | Finding |
+| --- | --- | --- |
+| Refund after success | The charge is posted, then the refund un-pays the order, including when the two arrive together | `refund_not_reflected` |
+| Transfer reversed | A payout and its reversal net to zero, including when they overlap | `transfer_reversal_missing` |
+| Kobo / naira | An amount off by 100 is refused. The corrected delivery books ₦5,000 | `unit_confusion`, `amount_mismatch` |
+| Signed six hours earlier | Paystack's legacy header has no clock. An old `paid_at` with no modern header is rejected. A fresh legacy header still posts | `stale_event_accepted` |
+
+A failure says what that bug does to the books. "Customers could be charged once but orders marked paid twice."
+
+`--plain` prints the same run for someone who does not read assertion names: "Your checkout passed 10 of 14 checks. Two could lose you money: …". Checks against an unverified profile are named and are not counted as passes. `--badge svg` and `--badge shields` write a pass/fail badge.
+
+## Nigerian processors
+
+| Processor | Signature | Amount | Status |
+| --- | --- | --- | --- |
+| Paystack | `Paystack-Signature` HMAC-SHA512 of `t.rawBody`, 300s; legacy `x-paystack-signature` HMAC-SHA512 of the raw body | kobo | verified |
+| Flutterwave | v3 `verif-hash` is the secret; v4 `flutterwave-signature` is base64 HMAC-SHA256 of the raw body | naira | verified |
+| Squad | `x-squad-encrypted-body`, uppercase hex HMAC-SHA512 of the raw body. Card webhooks only | kobo | verified |
+| OPay | `sha512` inside the JSON, HMAC-SHA3-512 of the documented canonical string | integer string, unit not stated | signature verified, amount unverified |
+| Monnify | Candidate HMAC-SHA512 of the raw body in `monnify-signature`. The same docs also describe SHA-512 of the secret concatenated with the body | naira in samples, webhook field truncated | unverified |
+| Moniepoint | No public merchant webhook scheme. Not copied from Monnify | unknown | unverified |
+
+Doc URLs are in `packages/core/src/processors.ts`. Checklists are in [`docs/processors/`](docs/processors/). Stripe stays, for the original twelve. A processor with no confirmed scheme is skipped out loud. Monnify runs against the HMAC candidate and every line says unverified.
+
+## GitHub Action
+
+```yaml
+- uses: d4mie/webhook-torture-chamber@main
+  with:
+    target: http://127.0.0.1:4020
+    provider: paystack
+```
+
+The action installs this repo, runs `wtc`, and writes `wtc-report.json` plus a shields endpoint JSON at `wtc-report.json.badge`. Set `scenario` to score one id. Set `badge: svg` for an SVG. This repo's own CI runs the action against the reference handler.
 
 ## Why the reference handler passes
 
@@ -168,8 +207,8 @@ Use the direct connection (port 5432) or the session pooler. Transaction-mode po
 ## Tests and CI
 
 ```bash
-npm test          # signatures, parsers, the state machine
-npm run torture   # all 12 scenarios, both handlers, three providers
+npm test          # signatures, parsers, the state machine, the scenario map
+npm run torture   # every scenario, both handlers, every processor profile
 ```
 
 GitHub Actions runs both, plus `tsc` and the dashboard build, against Postgres 16. The job fails if the reference handler fails anything, or if the naive Paystack run stops failing the scenarios it is supposed to fail. That last check is there so a "fix" that makes the naive handler quietly correct does not turn the demo into two green columns.

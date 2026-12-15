@@ -1,4 +1,4 @@
-import { addCounts, countScenarios } from "@wtc/core";
+import { addCounts, countScenarios, plainLanguageSummary } from "@wtc/core";
 import type { Counts, ProviderName, Report } from "@wtc/core";
 
 import { HandlerCard } from "./HandlerCard";
@@ -39,6 +39,18 @@ export function ReportView({
             exhibit={report.exhibit[handler.key]}
             delay={60 + index * 60}
           />
+        ))}
+      </section>
+      <section className="m-solid reveal" style={{ "--d": "120ms", padding: "20px 22px" } as React.CSSProperties} aria-labelledby="plain-title">
+        <p className="eyebrow">In plain language</p>
+        <h2 id="plain-title" className="sr-only">
+          Plain-language summary
+        </h2>
+        {HANDLER_ORDER.map((handler) => (
+          <p key={handler.key} style={{ whiteSpace: "pre-wrap", margin: "8px 0 0" }}>
+            <strong>{handler.label}. </strong>
+            {plainLanguageSummary(report, handler.key)}
+          </p>
         ))}
       </section>
       <ScenarioMatrix report={report} hrefFor={hrefFor} />

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import type { ChamberSecrets, SignatureVerdict } from "./types.js";
+import { assertSignable } from "./processors.js";
+import type { ChamberSecrets, ProviderName, SignatureVerdict } from "./types.js";
 
 export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -179,16 +180,151 @@ export function verifyFlutterwave(
   return { ok: true, scheme: "verif-hash" };
 }
 
+/** Squad card webhook: uppercase hex HMAC-SHA512 of the raw body. */
+export function signSquad(rawBody: string, secretKey: string): string {
+  return hmacHex("sha512", secretKey, rawBody).toUpperCase();
+}
+
+/**
+ * Monnify candidate: lowercase hex HMAC-SHA512 of the raw body.
+ * The profile is unverified. See processors.ts.
+ */
+export function signMonnify(rawBody: string, clientSecret: string): string {
+  return hmacHex("sha512", clientSecret, rawBody);
+}
+
+/**
+ * OPay canonical string.
+ * https://doc.opaycheckout.com/callback-signature.html
+ * Refunded is `t` or `f`. An empty token is an empty string, not the word null.
+ */
+export function opayCanonical(fields: {
+  amount: string;
+  currency: string;
+  reference: string;
+  refunded: boolean;
+  status: string;
+  timestamp: string;
+  token: string;
+  transactionId: string;
+}): string {
+  const refunded = fields.refunded ? "t" : "f";
+  return `{Amount:"${fields.amount}",Currency:"${fields.currency}",Reference:"${fields.reference}",Refunded:${refunded},Status:"${fields.status}",Timestamp:"${fields.timestamp}",Token:"${fields.token}",TransactionID:"${fields.transactionId}"}`;
+}
+
+/** HMAC-SHA3-512 hex of the OPay canonical string. */
+export function signOpay(canonical: string, secretKey: string): string {
+  return createHmac("sha3-512", secretKey).update(canonical).digest("hex");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function verifySquad(
+  rawBody: string,
+  headers: Record<string, string | string[] | undefined>,
+  secrets: ChamberSecrets,
+): SignatureVerdict {
+  const header = headerValue(headers, "x-squad-encrypted-body");
+  if (!header) return { ok: false, reason: "missing" };
+  const expected = signSquad(rawBody, secrets.squadSecretKey);
+  if (!/^[0-9a-f]{128}$/i.test(header)) return { ok: false, reason: "invalid" };
+  if (!safeEqualHex(expected, header)) return { ok: false, reason: "invalid" };
+  return { ok: true, scheme: "x-squad-encrypted-body" };
+}
+
+export function verifyMonnify(
+  rawBody: string,
+  headers: Record<string, string | string[] | undefined>,
+  secrets: ChamberSecrets,
+): SignatureVerdict {
+  const header = headerValue(headers, "monnify-signature");
+  if (!header) return { ok: false, reason: "missing" };
+  const expected = signMonnify(rawBody, secrets.monnifyClientSecret);
+  if (!/^[0-9a-f]{128}$/i.test(header)) return { ok: false, reason: "invalid" };
+  if (!safeEqualHex(expected, header)) return { ok: false, reason: "invalid" };
+  return { ok: true, scheme: "monnify-signature" };
+}
+
+export function verifyOpay(rawBody: string, secrets: ChamberSecrets): SignatureVerdict {
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!isRecord(body) || !isRecord(body.payload)) return { ok: false, reason: "invalid" };
+  const signature = body.sha512;
+  if (typeof signature !== "string" || signature.length === 0) return { ok: false, reason: "missing" };
+  const payload = body.payload;
+  const amount = payload.amount;
+  const currency = payload.currency;
+  const reference = payload.reference;
+  const status = payload.status;
+  const timestamp = payload.timestamp;
+  const transactionId = payload.transactionId;
+  if (
+    typeof amount !== "string" ||
+    typeof currency !== "string" ||
+    typeof reference !== "string" ||
+    typeof status !== "string" ||
+    typeof timestamp !== "string" ||
+    typeof transactionId !== "string" ||
+    typeof payload.refunded !== "boolean"
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  const token = typeof payload.token === "string" ? payload.token : "";
+  const expected = signOpay(
+    opayCanonical({
+      amount,
+      currency,
+      reference,
+      refunded: payload.refunded,
+      status,
+      timestamp,
+      token,
+      transactionId,
+    }),
+    secrets.opaySecretKey,
+  );
+  if (!/^[0-9a-f]{128}$/i.test(signature)) return { ok: false, reason: "invalid" };
+  if (!safeEqualHex(expected, signature)) return { ok: false, reason: "invalid" };
+  return { ok: true, scheme: "opay-sha512" };
+}
+
+/**
+ * paid_at / created_at on a Paystack body, as unix seconds.
+ * Used when only x-paystack-signature is present: that header has no clock.
+ */
+export function paystackPaidAtSeconds(body: unknown): number | null {
+  if (!isRecord(body) || !isRecord(body.data)) return null;
+  const value = body.data.paid_at ?? body.data.created_at ?? body.data.transferred_at;
+  if (typeof value !== "string" || value.length === 0) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor(ms / 1000);
+}
+
+export function timestampIsStale(eventSeconds: number, nowSeconds: number, toleranceSeconds: number): boolean {
+  return Math.abs(nowSeconds - eventSeconds) > toleranceSeconds;
+}
+
 export function verifySignature(
-  provider: "paystack" | "stripe" | "flutterwave",
+  provider: ProviderName,
   rawBody: string,
   headers: Record<string, string | string[] | undefined>,
   secrets: ChamberSecrets,
   nowSeconds: number,
 ): SignatureVerdict {
+  assertSignable(provider);
   if (provider === "paystack") return verifyPaystack(rawBody, headers, secrets, nowSeconds);
   if (provider === "stripe") return verifyStripe(rawBody, headers, secrets, nowSeconds);
-  return verifyFlutterwave(rawBody, headers, secrets);
+  if (provider === "flutterwave") return verifyFlutterwave(rawBody, headers, secrets);
+  if (provider === "monnify") return verifyMonnify(rawBody, headers, secrets);
+  if (provider === "squad") return verifySquad(rawBody, headers, secrets);
+  return verifyOpay(rawBody, secrets);
 }
 
 /** Flip the last hex nibble so the header is still well-formed and still wrong. */
